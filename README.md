@@ -1,77 +1,42 @@
-# SmartRoom — Full Stack Booking System
+# SmartRoom · Concurrent Room Booking
 
-SmartRoom is a full-stack web application designed to manage real-time room and time slot bookings across multiple library locations. Built using React, Firebase, MongoDB, and Twilio, it enables users to reserve rooms with ease while reducing no-shows and improving database performance.
+A browser-based room reservation demo with a Python FastAPI backend and MongoDB. Browse sample study rooms, choose a reservation length, and book consecutive 30-minute slots in Phoenix time.
 
----
+## Run locally
 
-## 💡 Motivation
+With Docker and the Compose plugin installed, run this from the project root.
 
-Booking systems for study rooms or group meetings often suffer from poor UI, slow lookups, and high no-show rates. SmartRoom was built to solve these problems using real-time data updates, calendar integration, and SMS reminders — creating a fast, mobile-friendly experience for students and staff.
+```bash
+docker compose up --build -d
+```
 
----
+Open [SmartRoom](http://localhost:8001) or [the API docs](http://localhost:8001/docs). Compose starts a one-node MongoDB replica set so booking transactions work locally.
 
-## ✨ Features
+## How concurrent bookings work
 
-- 📅 **200+ time slots** across **10 library locations**
-- 📆 Real-time calendar availability using **React Calendar**
-- 💬 SMS reminders using **Twilio**
-- ⚡ Fast lookup with optimized **MongoDB** queries (40% faster)
-- 🔐 Auth & storage handled by **Firebase**
-- 📱 Fully responsive UI using **Tailwind CSS**
+Each reservable half-hour has a deterministic MongoDB ID keyed by room and slot start. A transaction inserts every slot claim and the booking record. If another request has already claimed any part of that interval, the transaction rolls back and the API returns HTTP 409. Availability queries use a compound index on room and start time.
 
----
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/rooms` | List sample rooms |
+| `GET /api/rooms/{room_id}/availability?day=YYYY-MM-DD` | Read a Phoenix calendar day's slots |
+| `POST /api/bookings` | Reserve up to four consecutive half-hours |
 
-## 🛠️ Tech Stack
+The browser demo uses a sample room catalog and stores reservations in the local database. No campus credentials are required.
 
-- **Frontend**: React, Tailwind CSS, React Calendar  
-- **Backend**: Firebase Firestore, Express  
-- **Database**: MongoDB  
-- **Notifications**: Twilio SMS API  
-- **Tools**: VSCode, GitHub  
-- **Deployment**: (Add Vercel / Netlify / Firebase Hosting if applicable)
+## Measure concurrency and index throughput
 
----
+```bash
+docker compose exec app python -m smartroom.benchmark --days 100 --requests 200 --workers 8 --trials 3
+```
 
-Demo:  https://smartroomasu.netlify.app/
+The benchmark creates 200 synthetic reservations for one day through the transactional booking service. It then compares concurrent availability queries using the compound index and a forced collection scan on the same dataset. Availability query throughput and booking volume measure different operations. In the local MongoDB 7 benchmark, the batch committed **200 synthetic reservations**. On 20,000 slot records, the indexed availability query handled **3,470.85 queries per second** versus **878.29** for a forced scan, roughly **3.95×** as many. See [measured results](benchmark-results.json).
 
+## Tests
 
----
+The MongoDB integration tests check that only one of 12 simultaneous requests for the same reservation succeeds, and that an overlapping reservation rolls back any partial claims. Run against a local MongoDB replica set or use the included GitHub Actions workflow.
 
-## 🚀 Getting Started
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/Anuja13009/Smartroom.git
-   cd Smartroom
-   ```
-
-2. Install dependencies:
-   ```bash
-   cd client
-   npm install
-   cd ../server
-   npm install
-   ```
-
-3. Create a `.env` file in the `server/` folder using the structure below:
-   ```env
-   MONGO_URI=your_mongodb_connection_string
-   TWILIO_SID=your_twilio_account_sid
-   TWILIO_AUTH=your_twilio_auth_token
-   TWILIO_PHONE=+1234567890
-   ```
-
-4. Start the application:
-   ```bash
-   # Start backend server
-   cd server
-   node server.js
-
-   # In a new terminal tab, start frontend
-   cd client
-   npm start
-   ```
-
----
-
-
+```bash
+python -m pip install -r requirements.txt pytest httpx
+MONGO_URL='mongodb://localhost:27017/?replicaSet=rs0' python -m pytest -q
+```
