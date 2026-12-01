@@ -1,0 +1,11 @@
+{
+  "synthetic_bookings_committed": 200,
+  "booking_seconds": 0.173,
+  "availability_rows": 20000,
+  "requests_per_trial": 200,
+  "concurrent_clients": 8,
+  "trials": 3,
+  "median_collection_scan_queries_per_second": 878.29,
+  "median_indexed_queries_per_second": 3470.85,
+  "throughput_change_pct": 295.18
+}
